@@ -10,7 +10,54 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CONFIG } from './config.js';
-import { registerWeatherTools } from './tools.js';
+import { registerAllTools } from './tools.js';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+
+/**
+ * Setup prompt handlers for the MCP server
+ */
+function setupPrompts(server: McpServer): void {
+  // Register the components list prompt
+  server.prompt(
+    "mcp-list-all-components",
+    "Generate a comprehensive list of all available Angular components with their details",
+    {},
+    async () => {
+      try {
+        // Read the angular components markdown file
+        const componentsPath = join(__dirname, 'resources', 'angular-components.md');
+        const fileContent = readFileSync(componentsPath, 'utf-8');
+        
+        return {
+          messages: [
+            {
+              role: "user" as const,
+              content: {
+                type: "text" as const,
+                text: `Please provide me with a comprehensive overview of all available Angular components. Here is the complete reference:\n\n${fileContent}\n\nPlease format this information clearly and highlight key components that might be useful for common development tasks.`
+              }
+            }
+          ]
+        };
+      } catch (error) {
+        return {
+          messages: [
+            {
+              role: "user" as const,
+              content: {
+                type: "text" as const,
+                text: `Error loading Angular components reference: ${error instanceof Error ? error.message : 'Unknown error'}. Please check if the components file is available.`
+              }
+            }
+          ]
+        };
+      }
+    }
+  );
+}
 
 /**
  * Create and configure the MCP server instance
@@ -22,6 +69,7 @@ function createServer(): McpServer {
     capabilities: {
       resources: {},
       tools: {},
+      prompts: {},
     },
   });
 }
@@ -34,8 +82,11 @@ async function main(): Promise<void> {
     // Create server instance
     const server = createServer();
     
-    // Register weather tools
-    registerWeatherTools(server);
+    // Register all tools
+    registerAllTools(server);
+    
+    // Register prompt handlers
+    setupPrompts(server);
     
     // Set up stdio transport
     const transport = new StdioServerTransport();
